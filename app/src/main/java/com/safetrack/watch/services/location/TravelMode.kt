@@ -72,6 +72,15 @@ object TravelMode {
         if (speed.mode == UNKNOWN && speed.confidence == 0f) return Estimate(mode, recent.confidence / 100f)
         val confidence = recent.confidence / 100f
         if (speedMps == null) return Estimate(mode, confidence * 0.8f)
+        // A trustworthy GPS speed decides the band: the sensors may say "in vehicle"
+        // (a stale ride, a bumpy walk) while the child moves at 3 km/h. Only "walking"
+        // over a still speed is kept (the steps are felt before GPS sees the move).
+        val order = listOf(STILL, WALKING, RUNNING, VEHICLE)
+        val byActivity = order.indexOf(mode)
+        val bySpeed = order.indexOf(speed.mode)
+        if (byActivity >= 0 && bySpeed >= 0 && byActivity != bySpeed &&
+            !(mode == WALKING && speed.mode == STILL)
+        ) return speed
         val contradicts = (mode == STILL && speedMps > RUNNING_BELOW_MPS) ||
             ((mode == WALKING || mode == RUNNING) && speedMps > RUNNING_BELOW_MPS * 2f)
         if (contradicts) return speed
