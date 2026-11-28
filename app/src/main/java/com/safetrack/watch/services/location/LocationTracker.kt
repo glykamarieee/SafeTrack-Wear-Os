@@ -105,8 +105,9 @@ class LocationTracker(
             .setMinUpdateIntervalMillis(sosIntervalMs())
         Pace.MOVING -> LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, MOVING_INTERVAL_MS)
             .setMinUpdateIntervalMillis(MIN_UPDATE_INTERVAL_MS)
-        // Wi-Fi/cell positions are enough to notice the child starting to move.
-        Pace.STILL -> LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, STILL_INTERVAL_MS)
+        // GPS even when still: Wi-Fi/cell positions are 100-250 m off and put the
+        // child on a neighbour's street (one fix a minute keeps the battery cost low).
+        Pace.STILL -> LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, STILL_INTERVAL_MS)
             .setMinUpdateIntervalMillis(MOVING_INTERVAL_MS)
     }.setMinUpdateDistanceMeters(0f).setWaitForAccurateLocation(false).build()
 
@@ -400,11 +401,44 @@ class LocationTracker(
         return moved >= maxOf(MOVE_SAVE_M, noise)
     }
 
-    private fun onFix(location: Location, alwaysSave: Boolean = false) {
-        if (location.hasAccuracy() && location.accuracy > MAX_ACCEPTED_ACCURACY_M) {
-            Log.d(TAG, "Ignoring coarse fix (${location.accuracy} m)")
+    // The last GPS-quality fix. While the child stays still, a Wi-Fi/cell fix
+    // (100-250 m off, jumping around) is replaced by it: otherwise the child
+    // "moves" to a neighbour's street, is labelled as driving, and leaves Home.
+    private var lastSharpFix: Location? = null
+
+    private fun stickToSharp(location: Location): Location {
+        if (!location.hasAccuracy()) return location
+        val accuracy = location.accuracy
+        if (accuracy <= STICKY_SHARP_M) {
+            lastSharpFix = Location(location)
+            return location
+        }
+        if (accuracy <= LIVE_COARSE_M) return location
+        val sharp = lastSharpFix ?: return location
+        if (location.time - sharp.time > STICKY_MAX_MS) return location
+        // The motion sensors say the child is walking or riding: follow the new fix.
+        val activity = ActivityTracker.latest
+        val moving = activity != null && System.currentTimeMillis() - activity.atMillis <= STICKY_ACTIVITY_MS &&
+            activity.confidence >= 60 && TravelMode.fromActivity(activity.type)?.let(TravelMode::isMoving) == true
+        if (moving) return location
+        // Further than both fixes' accuracy: a real move.
+        if (location.distanceTo(sharp) > accuracy + sharp.accuracy) return location
+        testLog.write("stick", "acc" to accuracy, "keep" to sharp.accuracy)
+        return Location(location).apply {
+            latitude = sharp.latitude
+            longitude = sharp.longitude
+            this.accuracy = sharp.accuracy
+            speed = 0f
+            removeBearing()
+        }
+    }
+
+    private fun onFix(incoming: Location, alwaysSave: Boolean = false) {
+        if (incoming.hasAccuracy() && incoming.accuracy > MAX_ACCEPTED_ACCURACY_M) {
+            Log.d(TAG, "Ignoring coarse fix (${incoming.accuracy} m)")
             return
         }
+        val location = stickToSharp(incoming)
         val now = System.currentTimeMillis()
         val fix = location.toWatchLocation(previousFix, now)
         previousFix = location
@@ -595,6 +629,10 @@ class LocationTracker(
         const val LIVE_COARSE_M = 50f
         const val LIVE_SHARP_M = 20f
         const val LIVE_SHARP_MS = 10_000L
+        /** Still child: a GPS fix this good is kept over Wi-Fi/cell fixes for [STICKY_MAX_MS] (a stay at home or school). */
+        const val STICKY_SHARP_M = 25f
+        const val STICKY_MAX_MS = 6 * 60 * 60_000L
+        const val STICKY_ACTIVITY_MS = 2 * 60_000L
 
         /** Walking speed: from here the direction of travel is where the child faces. */
         const val FACING_FROM_GPS_MPS = 1f

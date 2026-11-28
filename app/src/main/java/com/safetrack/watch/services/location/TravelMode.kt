@@ -31,8 +31,13 @@ object TravelMode {
 
     data class Estimate(val mode: String, val confidence: Float)
 
+    const val POOR_SPEED_ACCURACY_M = 50f
+
     fun fromSpeed(speedMps: Float?, accuracyMeters: Float?): Estimate {
         if (speedMps == null || speedMps.isNaN() || speedMps < 0f) return Estimate(UNKNOWN, 0f)
+        // A Wi-Fi/cell fix (worse than 50 m) jumps between nearby spots; its "speed"
+        // is that jumping, not movement (seen indoors: 9-12 m/s while sitting still).
+        if (accuracyMeters != null && accuracyMeters > POOR_SPEED_ACCURACY_M) return Estimate(UNKNOWN, 0f)
         val quality = when {
             accuracyMeters == null -> 0.8f
             accuracyMeters <= 20f -> 1f
@@ -63,6 +68,8 @@ object TravelMode {
     fun combine(speed: Estimate, activity: ActivityTracker.Detected?, nowMillis: Long, speedMps: Float?): Estimate {
         val recent = activity?.takeIf { nowMillis - it.atMillis <= ACTIVITY_MAX_AGE_MS && it.confidence >= 60 }
         val mode = recent?.let { fromActivity(it.type) } ?: return speed
+        // No trustworthy speed: the motion sensors alone decide.
+        if (speed.mode == UNKNOWN && speed.confidence == 0f) return Estimate(mode, recent.confidence / 100f)
         val confidence = recent.confidence / 100f
         if (speedMps == null) return Estimate(mode, confidence * 0.8f)
         val contradicts = (mode == STILL && speedMps > RUNNING_BELOW_MPS) ||
