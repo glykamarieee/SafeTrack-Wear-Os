@@ -343,6 +343,9 @@ class LocationTracker(
     // The previous usable fix, for a speed when the fix has none.
     private var previousFix: Location? = null
 
+    /** Fixes of the last [TravelMode.JITTER_WINDOW_MAX_MS], to tell GPS wobble from movement. */
+    private val recentFixes = ArrayDeque<Location>()
+
     // When the last usable fix arrived, saved as a record or not.
     private var lastFixAtMillis: Long? = null
 
@@ -442,6 +445,8 @@ class LocationTracker(
         val now = System.currentTimeMillis()
         val fix = location.toWatchLocation(previousFix, now)
         previousFix = location
+        recentFixes.addLast(location)
+        while (recentFixes.size > 1 && location.time - recentFixes.first().time > TravelMode.JITTER_WINDOW_MAX_MS) recentFixes.removeFirst()
         _latest.value = fix
         lastFixAtMillis = now
         if (liveWanted) compass.updatePosition(location.latitude, location.longitude, location.altitude)
@@ -555,13 +560,26 @@ class LocationTracker(
         // Wi-Fi/cell fixes indoors have no speed and wander by their accuracy:
         // a move smaller than that is no movement, not an unknown mode.
         val noise = maxOf(accuracyMeters ?: 0f, if (previous?.hasAccuracy() == true) previous.accuracy else 0f)
-        val speed = when {
+        val rawSpeed = when {
             hasSpeed() -> speed
             previous != null && elapsed in 3_000L..STILL_SAVE_MS + 60_000L && distanceTo(previous) <= noise -> 0f
             previous != null && elapsed in 3_000L..120_000L -> distanceTo(previous) / (elapsed / 1000f)
             else -> null
         }
-        val estimate = TravelMode.combine(TravelMode.fromSpeed(speed, accuracyMeters), ActivityTracker.latest, now, speed)
+        // Not a real move if the watch stayed within its GPS wobble (see jitterCheckedSpeed).
+        val anchor = recentFixes.firstOrNull { time - it.time in TravelMode.JITTER_WINDOW_MIN_MS..TravelMode.JITTER_WINDOW_MAX_MS }
+        val activity = ActivityTracker.latest
+        val sensorsMoving = activity != null && now - activity.atMillis <= TravelMode.ACTIVITY_MAX_AGE_MS &&
+            activity.confidence >= 60 && TravelMode.fromActivity(activity.type)?.let(TravelMode::isMoving) == true
+        val speed = TravelMode.jitterCheckedSpeed(
+            rawSpeed,
+            anchor?.let { distanceTo(it) },
+            anchor?.let { time - it.time },
+            accuracyMeters,
+            anchor?.takeIf { it.hasAccuracy() }?.accuracy,
+            sensorsMoving,
+        )
+        val estimate = TravelMode.combine(TravelMode.fromSpeed(speed, accuracyMeters), activity, now, speed)
         return WatchLocation(
             latitude = latitude,
             longitude = longitude,

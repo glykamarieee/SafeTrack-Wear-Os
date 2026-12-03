@@ -52,6 +52,36 @@ object TravelMode {
         }
     }
 
+    /** Looks back this far to see whether the watch really moved. */
+    const val JITTER_WINDOW_MIN_MS = 20_000L
+    const val JITTER_WINDOW_MAX_MS = 40_000L
+
+    /**
+     * The speed to trust (2026-12-03). Indoors, a watch lying still gets fixes
+     * that wobble 15-35 m around one spot with good accuracy (12-25 m), and
+     * Android reports a "speed" of 1-4.6 m/s for each wobble, so it showed
+     * walking or running. If, over the last 20-40 s, the watch moved no farther
+     * than the two fixes' accuracies added together, that movement is GPS
+     * wobble: the real speed is the net distance over the time (about 0), unless
+     * the motion sensors say the child is walking or running.
+     * Replayed on the 2026-12-03 watch log: wrong "moving" while still went from
+     * 50 of 73 fixes to 0, and every real walk in the log kept its speed.
+     */
+    fun jitterCheckedSpeed(
+        reportedMps: Float?,
+        netMeters: Float?,
+        spanMillis: Long?,
+        accuracyNow: Float?,
+        accuracyThen: Float?,
+        sensorsSayMoving: Boolean,
+    ): Float? {
+        if (reportedMps == null || reportedMps < STILL_BELOW_MPS) return reportedMps
+        if (netMeters == null || spanMillis == null || spanMillis < JITTER_WINDOW_MIN_MS) return reportedMps
+        if (sensorsSayMoving) return reportedMps
+        val noise = (accuracyNow ?: 20f) + (accuracyThen ?: 20f)
+        return if (netMeters <= noise) netMeters / (spanMillis / 1000f) else reportedMps
+    }
+
     /** Activity Recognition type -> mode; null for TILTING/UNKNOWN. */
     fun fromActivity(type: Int): String? = when (type) {
         DetectedActivity.IN_VEHICLE, DetectedActivity.ON_BICYCLE -> VEHICLE
