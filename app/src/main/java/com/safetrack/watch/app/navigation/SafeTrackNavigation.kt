@@ -97,6 +97,17 @@ fun SafeTrackRoot(container: AppContainer) {
         }
     }
 
+    // SOS auto-dial: asked once, after the activity question, on watches with a mobile line.
+    val callLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(paired, hasLocation, showTour) {
+        if (paired && hasLocation && !showTour && Permissions.activityAsked(context) &&
+            Permissions.needsCallPermission(context) && !Permissions.callAsked(context)
+        ) {
+            Permissions.markCallAsked(context)
+            callLauncher.launch(Manifest.permission.CALL_PHONE)
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         when {
             // Every new pairing: Connected, then the dashboard tour, even when

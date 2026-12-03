@@ -13,6 +13,7 @@ import com.safetrack.watch.data.repository.WatchLink
 import com.safetrack.watch.services.location.LiveWake
 import com.safetrack.watch.services.location.LocationTracker
 import com.safetrack.watch.services.sos.SosAlerts
+import com.safetrack.watch.services.sos.AutoDialer
 import com.safetrack.watch.services.sos.SosController
 import com.safetrack.watch.services.sos.SyncWorker
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +56,7 @@ class AppContainer(context: Context) {
         location = location,
         alerts = SosAlerts(appContext),
         scheduleRetry = { SyncWorker.scheduleSosRetry(appContext) },
+        dial = AutoDialer(appContext)::call,
     )
 
     /** Runs [block] once the stored session has been read, with whether the watch is paired. */

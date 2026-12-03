@@ -37,7 +37,13 @@ class SosController(
     private val alerts: SosAlerts,
     private val scheduleRetry: () -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Places a phone call (needs an eSIM); null in unit tests. */
+    private val dial: ((number: String, who: String) -> Boolean)? = null,
 ) {
+    // Auto-dial: the guardian right after sending, then the first emergency
+    // contact once the SOS is escalated (10 unanswered re-alerts).
+    private var callWatch: Job? = null
+
     private val _state = MutableStateFlow<SosState>(SosState.Idle)
     val state: StateFlow<SosState> = _state.asStateFlow()
 
@@ -152,6 +158,7 @@ class SosController(
             }
             Log.i(TAG, "SOS withdrawn by the child (done=$done)")
             if (done) {
+                callWatch?.cancel()
                 alerts.cancelled()
                 forgetRecent()
                 // The emergency is over: stop the fast SOS location rate.
@@ -202,12 +209,38 @@ class SosController(
             val screen = SosState.Sent(hasLocation, lastAlertId)
             rememberRecent(screen)
             showThenReturn(screen, SENT_SCREEN_MS)
+            startAutoDial()
         } else {
             Log.w(TAG, "SOS pending; retry scheduled (${record.localId})")
             scheduleRetry()
             val screen = SosState.Pending(hasLocation)
             rememberRecent(screen)
             showThenReturn(screen, SENT_SCREEN_MS)
+        }
+    }
+
+    /**
+     * Calls the guardian once, then checks every [ESCALATION_CHECK_MS] while the SOS is active and
+     * calls the first emergency contact once it is escalated. Stops when the SOS is no longer
+     * active (acknowledged or cancelled) or after [RECENT_SOS_MS].
+     */
+    private fun startAutoDial() {
+        val dialer = dial ?: return
+        callWatch?.cancel()
+        callWatch = scope.launch {
+            val first = sos.emergencyNumbers()
+            first?.numberToCall(afterEscalation = false)?.let { (who, number) -> dialer(number, who) }
+            var escalationCalled = false
+            val until = clock() + RECENT_SOS_MS
+            while (clock() < until) {
+                delay(ESCALATION_CHECK_MS)
+                val now = sos.emergencyNumbers() ?: continue
+                if (now.activeSosId == null) break
+                if (now.escalated && !escalationCalled) {
+                    escalationCalled = true
+                    now.numberToCall(afterEscalation = true)?.let { (who, number) -> dialer(number, who) }
+                }
+            }
         }
     }
 
@@ -231,5 +264,7 @@ class SosController(
         // After the Sent screen closes, the dashboard offers "Sent by mistake" while the SOS is
         // active, at most this long (the same limit as the fast SOS location rate).
         const val RECENT_SOS_MS = 30 * 60_000L
+        // How often the watch asks whether the active SOS was escalated.
+        const val ESCALATION_CHECK_MS = 30_000L
     }
 }

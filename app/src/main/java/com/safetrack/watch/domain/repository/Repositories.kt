@@ -72,4 +72,27 @@ interface SosRepository {
 
     /** Cancels a delivered SOS sent by mistake (the guardian is told). True when it is no longer active. */
     suspend fun cancelDelivered(alertId: String): Boolean
+
+    /**
+     * Who to auto-dial for an SOS: the guardian's number, the emergency contacts and whether the
+     * child's active SOS was escalated (get_watch_emergency_numbers). Null when unreachable or the
+     * database does not have the function yet.
+     */
+    suspend fun emergencyNumbers(): EmergencyNumbers? = null
+}
+
+/** Numbers for the SOS auto-dial (panel comments, 2026-12-03). */
+data class EmergencyNumbers(
+    val guardianName: String?,
+    val guardianPhone: String?,
+    val contactPhones: List<Pair<String, String>>,
+    val activeSosId: String?,
+    val escalated: Boolean,
+) {
+    /** The guardian first; after escalation the first emergency contact with a number. */
+    fun numberToCall(afterEscalation: Boolean): Pair<String, String>? {
+        val guardian = guardianPhone?.takeIf { it.isNotBlank() }?.let { (guardianName ?: "Guardian") to it }
+        val contact = contactPhones.firstOrNull()
+        return if (afterEscalation) contact ?: guardian else guardian ?: contact
+    }
 }

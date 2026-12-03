@@ -2,14 +2,20 @@ package com.safetrack.watch.data.repository
 
 import android.util.Log
 import com.safetrack.watch.data.local.LocalStore
+import com.safetrack.watch.data.remote.obj
 import com.safetrack.watch.data.remote.string
 import com.safetrack.watch.domain.model.PendingSos
 import com.safetrack.watch.domain.model.WatchLocation
+import com.safetrack.watch.domain.repository.EmergencyNumbers
 import com.safetrack.watch.domain.repository.SosRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -116,6 +122,27 @@ class SosRepositoryImpl(
                 Log.w(TAG, "SOS $alertId could not be cancelled (retryable=${result.retryable})")
                 false
             }
+        }
+
+    override suspend fun emergencyNumbers(): EmergencyNumbers? =
+        when (val result = link.send("get_watch_emergency_numbers", quiet = true)) {
+            is WatchLink.Result.Delivered -> {
+                val body = result.response
+                val contacts = (body["contacts"] as? JsonArray).orEmpty().mapNotNull { item ->
+                    val contact = item as? JsonObject ?: return@mapNotNull null
+                    val phone = contact.string("phone")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    (contact.string("name") ?: "Emergency contact") to phone
+                }
+                val active = body.obj("activeSos")
+                EmergencyNumbers(
+                    guardianName = body.string("guardianName"),
+                    guardianPhone = body.string("guardianPhone"),
+                    contactPhones = contacts,
+                    activeSosId = active?.string("id"),
+                    escalated = (active?.get("escalated") as? JsonPrimitive)?.booleanOrNull == true,
+                )
+            }
+            is WatchLink.Result.Failed -> null
         }
 
     override suspend fun transmitAll(): Boolean {

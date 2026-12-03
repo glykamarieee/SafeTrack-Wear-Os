@@ -64,6 +64,18 @@ object Permissions {
 
     fun hasBackgroundLocation(context: Context) = granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 
+    /** SOS auto-dial: only meaningful on a watch with a mobile line (LTE model). */
+    fun needsCallPermission(context: Context) =
+        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY) &&
+            !granted(context, Manifest.permission.CALL_PHONE)
+
+    fun callAsked(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("call_asked", false)
+
+    fun markCallAsked(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("call_asked", true).apply()
+    }
+
     fun hasActivityRecognition(context: Context) =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || granted(context, Manifest.permission.ACTIVITY_RECOGNITION)
 

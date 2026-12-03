@@ -63,9 +63,12 @@ class SafeTrackLogicTest {
     @Test
     fun `activity recognition refines speed unless they clearly disagree`() {
         val now = 10_000_000L
-        // A bicycle is shown as a vehicle (there is no bike mode).
+        // A bicycle is a vehicle (there is no bike mode), but since 2026-11-28 a trustworthy
+        // GPS speed decides the band: a "bicycle" at 3 m/s is shown as running...
         val bike = ActivityTracker.Detected(DetectedActivity.ON_BICYCLE, 80, now - 10_000)
-        assertEquals(TravelMode.VEHICLE, TravelMode.combine(TravelMode.fromSpeed(3f, 10f), bike, now, 3f).mode)
+        assertEquals(TravelMode.RUNNING, TravelMode.combine(TravelMode.fromSpeed(3f, 10f), bike, now, 3f).mode)
+        // ...and as a vehicle once the speed agrees.
+        assertEquals(TravelMode.VEHICLE, TravelMode.combine(TravelMode.fromSpeed(7f, 10f), bike, now, 7f).mode)
         // "Still" while moving 12 m/s: speed wins.
         val still = ActivityTracker.Detected(DetectedActivity.STILL, 90, now - 10_000)
         assertEquals(TravelMode.VEHICLE, TravelMode.combine(TravelMode.fromSpeed(12f, 10f), still, now, 12f).mode)
