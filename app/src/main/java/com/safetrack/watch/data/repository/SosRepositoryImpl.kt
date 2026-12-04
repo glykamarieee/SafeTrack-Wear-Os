@@ -145,6 +145,18 @@ class SosRepositoryImpl(
             is WatchLink.Result.Failed -> null
         }
 
+    override suspend fun recordCallAttempt(sosAlertId: String?, number: String, target: String, outcome: String) {
+        when (val result = link.send("record_watch_call_attempt", quiet = true) {
+            put("p_sos_alert_id", sosAlertId)
+            put("p_number", number)
+            put("p_target", target)
+            put("p_outcome", outcome)
+        }) {
+            is WatchLink.Result.Delivered -> Log.i(TAG, "Call attempt recorded: $target $outcome")
+            is WatchLink.Result.Failed -> Log.w(TAG, "Call attempt not recorded (retryable=${result.retryable})")
+        }
+    }
+
     override suspend fun transmitAll(): Boolean {
         for (sos in store.pendingSos.first().sortedBy { it.triggeredAt }) {
             if (!transmit(sos.localId)) return false

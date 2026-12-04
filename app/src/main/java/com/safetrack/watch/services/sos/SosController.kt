@@ -1,5 +1,8 @@
 package com.safetrack.watch.services.sos
 
+import com.safetrack.watch.domain.repository.EmergencyNumbers
+import com.safetrack.watch.domain.repository.callAttempt
+
 import android.util.Log
 import com.safetrack.watch.data.repository.Iso
 import com.safetrack.watch.domain.model.PendingSos
@@ -228,8 +231,13 @@ class SosController(
         val dialer = dial ?: return
         callWatch?.cancel()
         callWatch = scope.launch {
+            // Each call is recorded with its outcome (migration 20261205).
+            suspend fun callAndRecord(numbers: EmergencyNumbers, afterEscalation: Boolean) {
+                val attempt = numbers.callAttempt(afterEscalation, dialer) ?: return
+                sos.recordCallAttempt(attempt.sosAlertId, attempt.number, attempt.target, attempt.outcome)
+            }
             val first = sos.emergencyNumbers()
-            first?.numberToCall(afterEscalation = false)?.let { (who, number) -> dialer(number, who) }
+            if (first != null) callAndRecord(first, afterEscalation = false)
             var escalationCalled = false
             val until = clock() + RECENT_SOS_MS
             while (clock() < until) {
@@ -238,7 +246,7 @@ class SosController(
                 if (now.activeSosId == null) break
                 if (now.escalated && !escalationCalled) {
                     escalationCalled = true
-                    now.numberToCall(afterEscalation = true)?.let { (who, number) -> dialer(number, who) }
+                    callAndRecord(now, afterEscalation = true)
                 }
             }
         }

@@ -79,6 +79,12 @@ interface SosRepository {
      * database does not have the function yet.
      */
     suspend fun emergencyNumbers(): EmergencyNumbers? = null
+
+    /**
+     * Records an automatic call (record_watch_call_attempt, migration 20261205): the SOS, the
+     * number, who was called (guardian / emergency_contact) and the outcome (placed / no_line).
+     */
+    suspend fun recordCallAttempt(sosAlertId: String?, number: String, target: String, outcome: String) {}
 }
 
 /** Numbers for the SOS auto-dial (panel comments, 2026-12-03). */
@@ -95,4 +101,19 @@ data class EmergencyNumbers(
         val contact = contactPhones.firstOrNull()
         return if (afterEscalation) contact ?: guardian else guardian ?: contact
     }
+}
+
+/** One automatic call for the SOS record (migration 20261205). */
+data class CallAttempt(val sosAlertId: String?, val number: String, val target: String, val outcome: String)
+
+/**
+ * Calls the right number with [dial] and describes the attempt: the guardian first, the first
+ * emergency contact after escalation; "placed" when the call started, "no_line" otherwise
+ * (no eSIM or no Phone permission). Null when there is no number to call.
+ */
+fun EmergencyNumbers.callAttempt(afterEscalation: Boolean, dial: (number: String, who: String) -> Boolean): CallAttempt? {
+    val (who, number) = numberToCall(afterEscalation) ?: return null
+    val placed = dial(number, who)
+    val target = if (number != guardianPhone) "emergency_contact" else "guardian"
+    return CallAttempt(activeSosId, number, target, if (placed) "placed" else "no_line")
 }
