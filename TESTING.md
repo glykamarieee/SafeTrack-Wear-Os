@@ -2,7 +2,7 @@
 
 Run on a Galaxy Watch8 LTE (or the Wear OS emulator) after applying `20260929_watch_rpc.sql`. Check backend
 effects in the Supabase SQL Editor (queries at the end) and in the Guardian app.
-Automated unit tests: `./gradlew testDebugUnitTest`.
+Automated unit tests: `./gradlew testDebugUnitTest` (15 tests; `RevisionCasesTest` = manuscript CASE-400/401).
 
 ## Device connection
 
@@ -48,6 +48,13 @@ Automated unit tests: `./gradlew testDebugUnitTest`.
 - [ ] **Pending SOS survives restart**: SOS offline → force-stop app (or reboot) → network on → alert still arrives.
 - [ ] **No duplicates**: SOS on a flaky network (toggle airplane mode during "Sending") → exactly one `sos_alerts` row for that `triggered_at`.
 - [ ] A second SOS cannot start while one is counting down or sending.
+- [ ] **Auto-dial** (needs an active eSIM and the Phone permission): after "SOS SENT" the watch calls the guardian's saved number. Without a mobile line: log "no mobile line", no crash, push still sent.
+- [ ] **Escalation call**: leave the SOS unacknowledged for 10 re-alerts (about 20 min) → the watch calls the first emergency contact (or the guardian if none).
+
+## Travel mode
+
+- [ ] Watch lying still on a table for 5 min → dashboard shows "Still", never "Running" (GPS wobble ignored).
+- [ ] Walking outdoors → "Walking" within about 30 s.
 
 ## Heartbeat
 

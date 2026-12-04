@@ -90,6 +90,17 @@ the watch returns to the connection screen and says so.
 - **Shake gesture** (`ShakeConfig`): 6 peaks above ~2 g linear acceleration, 90–450 ms
   apart, within 2.5 s, plus wrist rotation ≥ 4 rad/s; 15 s cooldown. Uses a wake-up
   accelerometer with 1 s batching so it works with the screen off.
+- **Auto-dial** (panel comment, 2026-12-03; `services/sos/AutoDialer.kt`,
+  `SosController.startAutoDial`): after an SOS the watch reads the numbers with
+  `get_watch_emergency_numbers` and calls the guardian (CALL_PHONE, asked once on
+  the permission screen); every 30 s it checks whether the SOS was escalated (10
+  re-alerts) and then calls the first emergency contact. It needs an active
+  eSIM; without a mobile line it logs "no mobile line" and the SOS push still goes
+  out. Carrier watch eSIMs are postpaid only, so the demo uses the child phone.
+- **Still vs moving** (2026-12-03): `TravelMode.jitterCheckedSpeed` ignores GPS
+  wobble: when the net move over the last 20–40 s is within both fixes'
+  accuracy, the speed is the net move divided by the time, so a watch lying
+  still no longer shows "Running".
 - The watch never creates, edits or deletes safe zones; it shows the status SafeTrack
   computes from the latest location.
 
