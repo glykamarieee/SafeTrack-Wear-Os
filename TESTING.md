@@ -2,7 +2,7 @@
 
 Run on a Galaxy Watch8 LTE (or the Wear OS emulator) after applying `20260929_watch_rpc.sql`. Check backend
 effects in the Supabase SQL Editor (queries at the end) and in the Guardian app.
-Automated unit tests: `./gradlew testDebugUnitTest` (15 tests; `RevisionCasesTest` = manuscript CASE-400/401).
+Automated unit tests: `./gradlew testDebugUnitTest` (15 tests; `RevisionCasesTest` = manuscript CASE-395/401).
 
 ## Device connection
 
